@@ -23,8 +23,8 @@ jobs:
           ls -la attacker-sim.zip
 
           # 2. Verify: Apple codesign REJECTS this bundle (control)
-          codesign --verify --strict attacker-sim.zip 2>&1; echo "codesign rc=$?"
-          codesign -dv attacker-sim/"PDF Expert.app" 2>&1; echo "codesign -dv rc=$?"
+          (codesign --verify --strict attacker-sim.zip 2>&1; echo "codesign rc=$?") || true
+          (codesign -dv attacker-sim/"PDF Expert.app" 2>&1; echo "codesign -dv rc=$?") || true
 
           # 3. Place a legit-looking target in /Applications (simulate prior legit install)
           mkdir -p /Applications/"PDF Expert.app/Contents/MacOS"
@@ -44,4 +44,4 @@ jobs:
           else
             echo "RESULT: content mismatch"
           fi
-          codesign --verify --strict /Applications/"PDF Expert.app" 2>&1; echo "post-install codesign rc=$? (still unsigned)"
+          (codesign --verify --strict /Applications/"PDF Expert.app" 2>&1; echo "post-install codesign rc=$? (still unsigned)") || true
