@@ -18,11 +18,34 @@ jobs:
       - name: Install PDF Expert (to get RDPDFKit.framework)
         run: |
           set -euo pipefail
-          curl -fL -o /tmp/PDFExpertInstaller.zip \
-            "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
-          unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
-          # Run the installer to install PDF Expert
-          /tmp/pdfexpert_out/PDF\ Expert\ Installer.app/Contents/MacOS/PDF\ Expert\ Installer --silent || true
+          # Try direct app download first
+          curl -fL -o /tmp/PDFExpert.dmg \
+            "https://downloads.pdfexpert.com/release/PDFExpert.dmg" 2>/dev/null || \
+          curl -fL -o /tmp/PDFExpert.dmg \
+            "https://downloads.pdfexpert.com/PDFExpert.dmg" 2>/dev/null || \
+          curl -fL -o /tmp/PDFExpert.dmg \
+            "https://cdn.pdfexpert.com/PDFExpert.dmg" 2>/dev/null || true
+          
+          if [ -f /tmp/PDFExpert.dmg ]; then
+            echo "Downloaded DMG, mounting..."
+            hdiutil attach /tmp/PDFExpert.dmg -mountpoint /tmp/pdfexpert_mount -nobrowse -quiet
+            cp -R /tmp/pdfexpert_mount/PDF\ Expert.app /Applications/
+            hdiutil detach /tmp/pdfexpert_mount -quiet
+          else
+            # Fallback: try to extract from installer pkg inside the zip
+            curl -fL -o /tmp/PDFExpertInstaller.zip \
+              "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
+            unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
+            # Look for pkg inside
+            find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null
+            # If there's a pkg, extract it
+            PKG=$(find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null | head -n1)
+            if [ -n "$PKG" ]; then
+              pkgutil --expand "$PKG" /tmp/pkg_expanded
+              find /tmp/pkg_expanded -name "Payload" -type f 2>/dev/null | head -n5
+            fi
+          fi
+          
           # Check if PDF Expert was installed
           find /Applications -name "PDF Expert.app" -type d 2>/dev/null
 
