@@ -21,17 +21,31 @@ jobs:
           curl -fL -o /tmp/PDFExpertInstaller.zip \
             "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
           unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
-          find /tmp/pdfexpert_out -type d -name "RDPDFKit.framework" 2>/dev/null
-          ls -la /tmp/pdfexpert_out/ 2>/dev/null || true
+          # List all directories recursively
+          find /tmp/pdfexpert_out -type d 2>/dev/null | head -30
+          # Search for any framework
+          find /tmp/pdfexpert_out -type d -name '*.framework' 2>/dev/null
+          # Check common app bundle paths
+          ls -laR /tmp/pdfexpert_out/ 2>/dev/null | head -50
 
       - name: Locate RDPDFKit.framework
         id: rdpdfkit-path
         run: |
           set -euo pipefail
+          # Search in the extracted installer first
           FRWK="$(find /tmp/pdfexpert_out -type d -name 'RDPDFKit.framework' 2>/dev/null | head -n1)"
           if [ -z "$FRWK" ]; then
-            echo "::error::RDPDFKit.framework not found in /tmp/pdfexpert_out"
+            echo "::error::RDPDFKit.framework not found in installer output"
             find /tmp/pdfexpert_out -type f -name '*.framework' 2>/dev/null | head -20
+            # Fallback: check common system locations
+            for path in /Applications/PDF\ Expert.app/Contents/Frameworks/RDPDFKit.framework /Library/Frameworks/RDPDFKit.framework ~/Library/Frameworks/RDPDFKit.framework; do
+              if [ -d "$path" ]; then
+                FRWK="$path"
+                break
+              fi
+            done
+          fi
+          if [ -z "$FRWK" ]; then
             exit 1
           fi
           echo "framework_path=$FRWK" >> $GITHUB_OUTPUT
