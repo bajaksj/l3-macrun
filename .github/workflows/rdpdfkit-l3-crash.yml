@@ -1,0 +1,73 @@
+name: RDPDFKit L3 Crash Test
+
+on:
+  workflow_dispatch:
+
+jobs:
+  crash-test:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show runner facts
+        run: |
+          sw_vers
+          uname -m
+
+      - name: Install PDF Expert (to get RDPDFKit.framework)
+        run: |
+          set -euo pipefail
+          curl -fL -o /tmp/PDFExpertInstaller.zip \
+            "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
+          unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
+          find /tmp/pdfexpert_out -maxdepth 4 -name "RDPDFKit.framework" -type d
+
+      - name: Locate RDPDFKit.framework
+        id: rdpdfkit-path
+        run: |
+          set -euo pipefail
+          FRWK="$(find /tmp/pdfexpert_out -maxdepth 4 -name 'RDPDFKit.framework' -type d 2>/dev/null | head -n1)"
+          echo "framework_path=$FRWK" >> $GITHUB_OUTPUT
+          echo "RDPDFKit path: $FRWK"
+          [ -n "$FRWK" ] || exit 1
+
+      - name: Copy PoC PDFs from findings
+        run: |
+          mkdir -p /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs
+          cp /root/pdfexpert-hunt/findings/lane4-rdpdfkit/poc/*.pdf /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs/
+
+      - name: Compile test_rdpdfkit.swift
+        run: |
+          swiftc -o /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit \
+            /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit.swift \
+            -F "${ steps.rdpdfkit-path.outputs.framework_path }" \
+            -framework Foundation
+
+      - name: Run crash test on each PoC
+        run: |
+          set -euo pipefail
+          FW="/${{ steps.rdpdfkit-path.outputs.framework_path }}"
+          POCDIR="/root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs"
+          RESULTDIR="/root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/results"
+          mkdir -p "$RESULTDIR"
+          echo "Framework: $FW"
+          for poc in "$POCDIR"/poc*.pdf; do
+            echo "=== Running test on $(basename $poc) ==="
+            out="$RESULTDIR/$(basename $poc).log"
+            /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit "$FW" "$poc" > "$out" 2>&1
+            rc=$?
+            echo "Exit code: $rc"
+            echo "Result code: $rc" >> "$out"
+            # Check for crash signals
+            if [ $rc -ne 0 ]; then
+              echo "CRASH DETECTED for $(basename $poc) — exit code $rc" >> "$out"
+            fi
+            echo "---"
+          done
+
+      - name: Upload crash results artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rdpdfkit-l3-crash-results
+          path: /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/results/*
