@@ -54,13 +54,13 @@ jobs:
 
       - name: Copy PoC PDFs from findings
         run: |
-          mkdir -p /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs
-          cp /root/pdfexpert-hunt/findings/lane4-rdpdfkit/poc/*.pdf /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs/
+          mkdir -p $GITHUB_WORKSPACE/pocs
+          cp $GITHUB_WORKSPACE/pocs/*.pdf $GITHUB_WORKSPACE/pocs/
 
       - name: Compile test_rdpdfkit.swift
         run: |
-          swiftc -o /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit \
-            /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit.swift \
+          swiftc -o $GITHUB_WORKSPACE/test_rdpdfkit \
+            $GITHUB_WORKSPACE/test_rdpdfkit.swift \
             -F "${ steps.rdpdfkit-path.outputs.framework_path }" \
             -framework Foundation
 
@@ -68,14 +68,14 @@ jobs:
         run: |
           set -euo pipefail
           FW="/${{ steps.rdpdfkit-path.outputs.framework_path }}"
-          POCDIR="/root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/pocs"
-          RESULTDIR="/root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/results"
+          POCDIR="$GITHUB_WORKSPACE/pocs"
+          RESULTDIR="$GITHUB_WORKSPACE/results"
           mkdir -p "$RESULTDIR"
           echo "Framework: $FW"
           for poc in "$POCDIR"/poc*.pdf; do
             echo "=== Running test on $(basename $poc) ==="
             out="$RESULTDIR/$(basename $poc).log"
-            /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/test_rdpdfkit "$FW" "$poc" > "$out" 2>&1
+            $GITHUB_WORKSPACE/test_rdpdfkit "$FW" "$poc" > "$out" 2>&1
             rc=$?
             echo "Exit code: $rc"
             echo "Result code: $rc" >> "$out"
@@ -90,4 +90,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rdpdfkit-l3-crash-results
-          path: /root/pdfexpert-hunt/findings/lane5-rdpdfkit-l3/results/*
+          path: $GITHUB_WORKSPACE/results/*
