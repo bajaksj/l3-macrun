@@ -18,86 +18,34 @@ jobs:
       - name: Install PDF Expert (to get RDPDFKit.framework)
         run: |
           set -euo pipefail
-          # Try direct app download first
-          echo "Trying DMG download..."
+          echo "Downloading PDF Expert DMG..."
           curl -fL -o /tmp/PDFExpert.dmg \
-            "https://downloads.pdfexpert.com/release/PDFExpert.dmg" 2>/dev/null || \
-          curl -fL -o /tmp/PDFExpert.dmg \
-            "https://downloads.pdfexpert.com/PDFExpert.dmg" 2>/dev/null || \
-          curl -fL -o /tmp/PDFExpert.dmg \
-            "https://cdn.pdfexpert.com/PDFExpert.dmg" 2>/dev/null || true
+            "https://downloads.pdfexpert.com/release/PDFExpert.dmg"
+          echo "DMG size: $(stat -f%z /tmp/PDFExpert.dmg)"
           
-          if [ -f /tmp/PDFExpert.dmg ]; then
-            echo "Downloaded DMG, mounting..."
-            hdiutil attach /tmp/PDFExpert.dmg -mountpoint /tmp/pdfexpert_mount -nobrowse -quiet
-            echo "DMG contents:"
-            ls -la /tmp/pdfexpert_mount/
-            cp -R /tmp/pdfexpert_mount/PDF\ Expert.app /Applications/
-            hdiutil detach /tmp/pdfexpert_mount -quiet
-            echo "Copied to /Applications"
-          else
-            echo "DMG download failed, trying installer zip..."
-            # Fallback: try to extract from installer pkg inside the zip
-            curl -fL -o /tmp/PDFExpertInstaller.zip \
-              "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
-            echo "Installer zip size: $(stat -f%z /tmp/PDFExpertInstaller.zip)"
-            unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
-            echo "Extracted installer:"
-            find /tmp/pdfexpert_out -type f 2>/dev/null | head -30
-            # Look for pkg inside
-            find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null
-            # If there's a pkg, extract it
-            PKG=$(find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null | head -n1)
-            if [ -n "$PKG" ]; then
-              echo "Found pkg: $PKG"
-              pkgutil --expand "$PKG" /tmp/pkg_expanded
-              echo "Expanded pkg:"
-              find /tmp/pkg_expanded -type f 2>/dev/null | head -30
-              # Look for Payload
-              find /tmp/pkg_expanded -name "Payload" -type f 2>/dev/null | head -n5
-            else
-              # Check if the installer app has the framework embedded
-              echo "Checking installer app for frameworks..."
-              find /tmp/pdfexpert_out -name "*.framework" -type d 2>/dev/null
-              # Run installer in background with timeout
-              echo "Running installer..."
-              timeout 60 /tmp/pdfexpert_out/PDF\ Expert\ Installer.app/Contents/MacOS/PDF\ Expert\ Installer --silent 2>&1 || true
-            fi
-          fi
+          echo "Mounting DMG..."
+          hdiutil attach /tmp/PDFExpert.dmg -mountpoint /tmp/pdfexpert_mount -nobrowse -quiet
+          echo "DMG contents:"
+          ls -la /tmp/pdfexpert_mount/
           
-          # Check if PDF Expert was installed
-          echo "Checking /Applications for PDF Expert..."
-          find /Applications -name "PDF Expert.app" -type d 2>/dev/null
-          if [ -d "/Applications/PDF Expert.app" ]; then
-            echo "Found PDF Expert.app"
-            ls -la "/Applications/PDF Expert.app/Contents/Frameworks/" 2>/dev/null || echo "No Frameworks dir"
-          fi
-
-      - name: Upload installer debug info
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: installer-debug
-          path: /tmp/debug_*.txt
+          echo "Copying PDF Expert.app to /Applications..."
+          cp -R /tmp/pdfexpert_mount/PDF\ Expert.app /Applications/
+          
+          echo "Unmounting DMG..."
+          hdiutil detach /tmp/pdfexpert_mount -quiet
+          
+          echo "Checking framework..."
+          ls -la "/Applications/PDF Expert.app/Contents/Frameworks/" 2>/dev/null || echo "No Frameworks dir"
 
       - name: Locate RDPDFKit.framework
         id: rdpdfkit-path
         run: |
           set -euo pipefail
-          # Search in the extracted installer first
-          FRWK="$(find /tmp/pdfexpert_out -type d -name 'RDPDFKit.framework' 2>/dev/null | head -n1)"
-          if [ -z "$FRWK" ]; then
-            echo "::error::RDPDFKit.framework not found in installer output"
-            find /tmp/pdfexpert_out -type f -name '*.framework' 2>/dev/null | head -20
-            # Fallback: check common system locations
-            for path in /Applications/PDF\ Expert.app/Contents/Frameworks/RDPDFKit.framework /Library/Frameworks/RDPDFKit.framework ~/Library/Frameworks/RDPDFKit.framework; do
-              if [ -d "$path" ]; then
-                FRWK="$path"
-                break
-              fi
-            done
-          fi
-          if [ -z "$FRWK" ]; then
+          # Search in the installed app first
+          FRWK="/Applications/PDF Expert.app/Contents/Frameworks/RDPDFKit.framework"
+          if [ ! -d "$FRWK" ]; then
+            echo "::error::RDPDFKit.framework not found at $FRWK"
+            find /Applications -name "RDPDFKit.framework" -type d 2>/dev/null
             exit 1
           fi
           echo "framework_path=$FRWK" >> $GITHUB_OUTPUT
