@@ -19,6 +19,7 @@ jobs:
         run: |
           set -euo pipefail
           # Try direct app download first
+          echo "Trying DMG download..."
           curl -fL -o /tmp/PDFExpert.dmg \
             "https://downloads.pdfexpert.com/release/PDFExpert.dmg" 2>/dev/null || \
           curl -fL -o /tmp/PDFExpert.dmg \
@@ -29,25 +30,48 @@ jobs:
           if [ -f /tmp/PDFExpert.dmg ]; then
             echo "Downloaded DMG, mounting..."
             hdiutil attach /tmp/PDFExpert.dmg -mountpoint /tmp/pdfexpert_mount -nobrowse -quiet
+            echo "DMG contents:"
+            ls -la /tmp/pdfexpert_mount/
             cp -R /tmp/pdfexpert_mount/PDF\ Expert.app /Applications/
             hdiutil detach /tmp/pdfexpert_mount -quiet
+            echo "Copied to /Applications"
           else
+            echo "DMG download failed, trying installer zip..."
             # Fallback: try to extract from installer pkg inside the zip
             curl -fL -o /tmp/PDFExpertInstaller.zip \
               "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
+            echo "Installer zip size: $(stat -f%z /tmp/PDFExpertInstaller.zip)"
             unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
+            echo "Extracted installer:"
+            find /tmp/pdfexpert_out -type f 2>/dev/null | head -30
             # Look for pkg inside
             find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null
             # If there's a pkg, extract it
             PKG=$(find /tmp/pdfexpert_out -name "*.pkg" -type f 2>/dev/null | head -n1)
             if [ -n "$PKG" ]; then
+              echo "Found pkg: $PKG"
               pkgutil --expand "$PKG" /tmp/pkg_expanded
+              echo "Expanded pkg:"
+              find /tmp/pkg_expanded -type f 2>/dev/null | head -30
+              # Look for Payload
               find /tmp/pkg_expanded -name "Payload" -type f 2>/dev/null | head -n5
+            else
+              # Check if the installer app has the framework embedded
+              echo "Checking installer app for frameworks..."
+              find /tmp/pdfexpert_out -name "*.framework" -type d 2>/dev/null
+              # Run installer in background with timeout
+              echo "Running installer..."
+              timeout 60 /tmp/pdfexpert_out/PDF\ Expert\ Installer.app/Contents/MacOS/PDF\ Expert\ Installer --silent 2>&1 || true
             fi
           fi
           
           # Check if PDF Expert was installed
+          echo "Checking /Applications for PDF Expert..."
           find /Applications -name "PDF Expert.app" -type d 2>/dev/null
+          if [ -d "/Applications/PDF Expert.app" ]; then
+            echo "Found PDF Expert.app"
+            ls -la "/Applications/PDF Expert.app/Contents/Frameworks/" 2>/dev/null || echo "No Frameworks dir"
+          fi
 
       - name: Upload installer debug info
         if: always()
