@@ -20,16 +20,11 @@ jobs:
           set -euo pipefail
           curl -fL -o /tmp/PDFExpertInstaller.zip \
             "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
-          echo "Downloaded installer size: $(stat -c%s /tmp/PDFExpertInstaller.zip 2>/dev/null || stat -f%z /tmp/PDFExpertInstaller.zip)"
           unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
-          # List all directories recursively
-          find /tmp/pdfexpert_out -type d 2>/dev/null | head -50 > /tmp/debug_dirs.txt
-          # Search for any framework
-          find /tmp/pdfexpert_out -type d -name '*.framework' 2>/dev/null > /tmp/debug_frameworks.txt
-          # Check common app bundle paths
-          ls -laR /tmp/pdfexpert_out/ 2>/dev/null | head -100 > /tmp/debug_ls.txt
-          cat /tmp/debug_frameworks.txt
-          cat /tmp/debug_dirs.txt | head -30
+          # Run the installer to install PDF Expert
+          /tmp/pdfexpert_out/PDF\ Expert\ Installer.app/Contents/MacOS/PDF\ Expert\ Installer --silent || true
+          # Check if PDF Expert was installed
+          find /Applications -name "PDF Expert.app" -type d 2>/dev/null
 
       - name: Upload installer debug info
         if: always()
