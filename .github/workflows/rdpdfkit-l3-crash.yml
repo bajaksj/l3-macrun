@@ -21,16 +21,22 @@ jobs:
           curl -fL -o /tmp/PDFExpertInstaller.zip \
             "https://downloads.pdfexpert.com/release/PDFExpertInstaller.zip"
           unzip -q /tmp/PDFExpertInstaller.zip -d /tmp/pdfexpert_out
-          find /tmp/pdfexpert_out -maxdepth 4 -name "RDPDFKit.framework" -type d
+          find /tmp/pdfexpert_out -type d -name "RDPDFKit.framework" 2>/dev/null
+          ls -la /tmp/pdfexpert_out/ 2>/dev/null || true
 
       - name: Locate RDPDFKit.framework
         id: rdpdfkit-path
         run: |
           set -euo pipefail
-          FRWK="$(find /tmp/pdfexpert_out -maxdepth 4 -name 'RDPDFKit.framework' -type d 2>/dev/null | head -n1)"
+          FRWK="$(find /tmp/pdfexpert_out -type d -name 'RDPDFKit.framework' 2>/dev/null | head -n1)"
+          if [ -z "$FRWK" ]; then
+            echo "::error::RDPDFKit.framework not found in /tmp/pdfexpert_out"
+            find /tmp/pdfexpert_out -type f -name '*.framework' 2>/dev/null | head -20
+            exit 1
+          fi
           echo "framework_path=$FRWK" >> $GITHUB_OUTPUT
           echo "RDPDFKit path: $FRWK"
-          [ -n "$FRWK" ] || exit 1
+          ls -la "$FRWK"
 
       - name: Copy PoC PDFs from findings
         run: |
